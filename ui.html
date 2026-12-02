@@ -1,0 +1,39 @@
+<!doctype html><html dir="rtl"><meta charset="utf-8"><title>لوحة التحكم</title>
+<body style="font-family:Tahoma;background:#f1f5f9;padding:20px;margin:0">
+<div style="background:#0f172a;color:#fff;padding:15px 25px;border-radius:10px">
+<b>لوحة التحكم المركزية للبث المدرسي</b> — IP السيرفر: {{.IP}}</div>
+<div style="background:#fff;padding:18px;border-radius:10px;margin-top:15px">
+<b>+ إضافة شاشة / فصل جديد:</b>
+<form method="post" style="display:flex;gap:8px;margin-top:10px">
+<input type="hidden" name="action" value="add">
+<input type="number" name="cid" value="{{.Next}}" min="1" style="width:80px;padding:8px" required>
+<input type="text" name="cname" placeholder="اسم الفصل أو المكان" style="flex:1;padding:8px" required>
+<input type="text" name="cip" placeholder="IP الجهاز (اختياري)" style="width:150px;padding:8px">
+<button style="background:#16a34a;color:#fff;border:none;padding:8px 18px;border-radius:6px">إضافة</button>
+</form></div>
+<div style="background:#fff;padding:18px;border-radius:10px;margin-top:15px">
+<b>إرسال بث أو محتوى:</b>
+<form method="post" enctype="multipart/form-data" style="margin-top:10px">
+<input type="hidden" name="action" value="send">
+<select name="target" style="padding:8px;width:100%;margin-bottom:8px">
+<option value="all">جميع الشاشات المضافة ({{len .List}})</option>
+{{range .List}}<option value="{{.ID}}">{{.Name}} (#{{.ID}})</option>{{end}}
+</select>
+<select name="mode" style="padding:8px;width:100%;margin-bottom:8px">
+<option value="live">بث مباشر (صوت وصورة)</option>
+<option value="media">صورة أو فيديو MP4</option>
+<option value="text">إعلان نصي عاجل</option>
+<option value="idle">شاشة الساعة الهادئة</option>
+</select>
+<input type="text" name="live_url" value="http://{{.IP}}:8889/live/school" style="padding:8px;width:100%;margin-bottom:8px">
+<input type="file" name="media_file" accept="image/*,video/mp4" style="margin-bottom:8px"><br>
+<textarea name="msg_text" rows="2" placeholder="نص الإعلان" style="width:100%;padding:8px;margin-bottom:8px"></textarea><br>
+<button style="background:#2563eb;color:#fff;border:none;padding:10px 25px;border-radius:6px">تنفيذ الإرسال</button>
+</form></div>
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-top:15px">
+{{range .List}}<div style="background:#fff;padding:15px;border-radius:10px;border-right:5px solid #2563eb">
+<b>#{{.ID}} - {{.Name}}</b> ({{if isOn .LastSeen}}متصل{{else}}غير متصل{{end}})<br>
+<small>IP: {{.DeviceIP}} | الوضع: {{.Mode}}</small>
+<form method="post" style="margin-top:8px"><input type="hidden" name="action" value="del"><input type="hidden" name="cid" value="{{.ID}}">
+<button style="background:#dc2626;color:#fff;border:none;padding:4px 10px;border-radius:4px">حذف</button></form>
+</div>{{end}}</div></body></html>
