@@ -32,9 +32,12 @@ type Room struct {
 }
 
 var (
-	rooms   = map[int]*Room{}
-	mu      sync.RWMutex
-	localIP = "127.0.0.1"
+	rooms      = map[int]*Room{}
+	mu         sync.RWMutex
+	localIP    = "127.0.0.1"
+	streamMu   sync.RWMutex
+	clients    = make(map[chan []byte]bool)
+	initHeader []byte
 )
 
 func getIP() string {
@@ -57,12 +60,13 @@ func main() {
 	os.MkdirAll("uploads", 0755)
 	if b, err := os.ReadFile("school_data.json"); err == nil { _ = json.Unmarshal(b, &rooms) }
 	localIP = getIP()
-	if _, err := os.Stat("mediamtx.exe"); err == nil { _ = exec.Command(".\\mediamtx.exe").Start() }
 
 	http.Handle("/uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir("uploads"))))
 	http.Handle("/school/uploads/", http.StripPrefix("/school/uploads/", http.FileServer(http.Dir("uploads"))))
 	http.HandleFunc("/display.php", apiDisplay)
 	http.HandleFunc("/school/display.php", apiDisplay)
+	http.HandleFunc("/push_stream", handlePushStream)
+	http.HandleFunc("/live_stream", handleLiveStream)
 	http.HandleFunc("/", webAdmin)
 	http.HandleFunc("/admin.php", webAdmin)
 	http.HandleFunc("/school/admin.php", webAdmin)
@@ -74,6 +78,74 @@ func main() {
 	if err := http.ListenAndServe(":80", nil); err != nil {
 		_ = exec.Command("rundll32", "url.dll,FileProtocolHandler", "http://localhost:8080/admin.php").Start()
 		_ = http.ListenAndServe(":8080", nil)
+	}
+}
+
+// استقبال البث المباشر من تطبيق الجوال أو OBS
+func handlePushStream(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("reset") == "1" {
+		streamMu.Lock()
+		initHeader = nil
+		streamMu.Unlock()
+	}
+	buf := make([]byte, 32*1024)
+	first := true
+	for {
+		n, err := r.Body.Read(buf)
+		if n > 0 {
+			chunk := make([]byte, n)
+			copy(chunk, buf[:n])
+			streamMu.Lock()
+			if first && initHeader == nil {
+				initHeader = chunk
+				first = false
+			}
+			for ch := range clients {
+				select {
+				case ch <- chunk:
+				default:
+				}
+			}
+			streamMu.Unlock()
+		}
+		if err != nil {
+			break
+		}
+	}
+}
+
+// إرسال البث المباشر لجميع شاشات الفصول المتصلة
+func handleLiveStream(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "video/mp2t")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	flusher, ok := w.(http.Flusher)
+	if !ok { return }
+
+	ch := make(chan []byte, 64)
+	streamMu.Lock()
+	if initHeader != nil {
+		_, _ = w.Write(initHeader)
+		flusher.Flush()
+	}
+	clients[ch] = true
+	streamMu.Unlock()
+
+	defer func() {
+		streamMu.Lock()
+		delete(clients, ch)
+		close(ch)
+		streamMu.Unlock()
+	}()
+
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case data := <-ch:
+			if _, err := w.Write(data); err != nil { return }
+			flusher.Flush()
+		}
 	}
 }
 
