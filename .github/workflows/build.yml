@@ -1,0 +1,36 @@
+name: Build SchoolServer
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+      - name: Build EXE and Setup
+        shell: pwsh
+        run: |
+          go build -ldflags="-s -w" -o SchoolServer.exe main.go
+          @"
+          [Setup]
+          AppName=SchoolServer
+          AppVersion=1.0
+          DefaultDirName={autopf}\SchoolServer
+          OutputDir=.
+          OutputBaseFilename=SchoolServer_Setup
+          [Files]
+          Source: "SchoolServer.exe"; DestDir: "{app}"
+          [Icons]
+          Name: "{autodesktop}\SchoolServer"; Filename: "{app}\SchoolServer.exe"
+          Name: "{userstartup}\SchoolServer"; Filename: "{app}\SchoolServer.exe"
+          [Run]
+          Filename: "{app}\SchoolServer.exe"; Flags: nowait postinstall skipifsilent
+          "@ | Out-File -Encoding UTF8 setup.iss
+          iscc setup.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SchoolServer-Windows
+          path: |
+            SchoolServer.exe
+            SchoolServer_Setup.exe
